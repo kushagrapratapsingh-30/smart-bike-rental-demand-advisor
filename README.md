@@ -127,7 +127,7 @@ Evaluated on the held-out 20% chronological test split (3,476 rows, late 2012):
 | **L2** | Hour + Working Day | Group mean by ($hr, workingday$) | No | **101.55** | +10.71% |
 | **L3** | Hour + Working Day + Season | Group mean by ($hr, workingday, season$) | No | **95.48** | +16.05% |
 | **L4** | Multiple Linear Regression | Parametric regression on 11 features | Yes | **134.70** | -18.44% |
-| **L5** | Random Forest Regressor | Non-linear ensemble (100 trees, seed 42) | Yes | **85.20** | **+25.09%** |
+| **L5** | Random Forest Regressor | Non-linear ensemble (100 trees, seed 42) | Yes | **85.19** | **+25.09%** |
 
 ### Output Clipping & Degradation Fallbacks
 * **Non-Negative Constraint:** All predictions are clipped via $\max(0, \hat{y})$ per SRS Section 5.1.
@@ -317,7 +317,7 @@ The Streamlit frontend was validated via Google Chrome (`chrome.exe --headless=n
    ```powershell
    python -m unittest discover -s tests -v
    ```
-   *Expected output: Ran 154 tests in ~2.5s — OK.*
+   *Expected output: Ran 204 tests in ~22s — OK.*
 
 5. **Launch Streamlit Application:**
    ```powershell
@@ -340,4 +340,4 @@ The Streamlit frontend was validated via Google Chrome (`chrome.exe --headless=n
 * **Academic Supervisor:** Mr. Palash Singh Raghuwanshi (GLA University, Greater Noida)
 * **Project Reviewer:** Mr. Gautam Mukherjee (GLA University, Greater Noida)
 * **Specification Version:** SRS v1.5 (October 2026)
-* **Current Status:** Sprint 3 Complete — Audited, Tested, and Closed.
+* **Current Status:** Sprint 4 Complete — ML Evaluation, Acceptance & NFR Traceability, Audited and Closed.
