@@ -49,16 +49,16 @@
 - **Immutable File Hashes:**
   - `dataset/hour.csv`: `E03DE4EE4EF4DC376AC6E04BF829673C6269E8EBA5C60FA121640FA2F829504F`
   - `models/model_bundle.joblib`: `17CF18C443695D0AAE5C4DDF660AE654709357F0EFB129CA9FBD6273FFE343FE`
-- **Immutable Specification Alignment:** Submitted Synopsis, Problem Statement, and SRS v1.5 remain completely unmodified and satisfied across FR-1.1..3.8, NFR-1..7, AC-1..12, and TC-01..13.
+- **Immutable Specification Alignment:** Submitted Synopsis, Problem Statement, and SRS v1.5 remain completely unmodified and verified in [`reports/SRS_V1_5_FINAL_COMPLIANCE_AUDIT.md`](reports/SRS_V1_5_FINAL_COMPLIANCE_AUDIT.md) across `17/17` mandatory FRs (`FR-2.6` optional unimplemented), `NFR-2`–`NFR-7` (`NFR-1` PARTIAL), `AC-1`–`AC-12`, and `TC-01`–`TC-13`.
 
 ---
 
-## 4. Disclosed Limitations & Unverified Items
+## 4. Verification of Former Limitations & Remaining Boundaries
 
-1. **Browser UI Automation (`NOT VERIFIED`):** No GUI browser binary is installed in the test environment for visual click/DOM screenshot automation.
-2. **NFR-1 Live External API Latency (`PARTIAL / NOT VERIFIED`):** Code-level `2.0s` timeout and mocked latency benchmarks (<35ms) pass; live internet latency to `api.open-meteo.com` is blocked/unmeasured in sandboxed testing.
-3. **Clean Fresh-Machine Install (`NOT VERIFIED`):** Verified dependencies (`requirements.txt`) and relative paths in the existing Windows Python 3.14 environment; an isolated clean-machine install was not run.
-4. **Domain Boundaries (SRS Section 11):** Historical 2011–2012 scope only, city-wide aggregate count (no dock tracking), ~7-day live forecast limit, and no calibrated prediction intervals.
+1. **Graphical Browser Verification (Remediated & Verified via Chrome CDP):** Executed real headless Google Chrome (`1440x1080`) across all 5 dashboard views, live prediction, `Clear Prediction` reset, KaTeX formula rendering, `.streamlit/config.toml` light-theme contrast fixes, mobile `390px` overflow check, and **0 console / 0 JS errors** (`playwright`/`selenium` absent, automated directly via CDP).
+2. **NFR-1 Live External API Latency (`PARTIAL`):** Code-level `2.0s` timeout and <35ms local/mocked timings pass; live 5-request Open-Meteo probe returned `5/5` HTTP 200 (`avg = 656.04 ms`, `max = 1002.83 ms`), while continuous third-party SLA remains unverified/external.
+3. **Clean Fresh-Machine Install (`PASS`):** Cloned `92173df` into isolated Python 3.14 `.venv`, installed `requirements.txt`, downloaded UCI Dataset #275 (`hour.csv`), verified auto-creation of `models/model_bundle.joblib`, passed `204/204` tests, confirmed `/_stcore/health` HTTP 200, and removed temp directory.
+4. **Domain Boundaries (SRS Section 11):** Historical 2011–2012 scope only, city-wide aggregate count (no dock tracking), ~7-day live forecast limit, optional historical archive API (`FR-2.6`) unimplemented, and no calibrated prediction intervals.
 
 ---
 

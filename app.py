@@ -311,8 +311,25 @@ st.markdown(
         text-transform: uppercase;
     }
 
-    /* Predict Button */
-    div.stButton > button:first-child {
+    /* Ensure readable light-theme text contrast for widgets and tabs in main view */
+    .main label[data-testid="stWidgetLabel"] p,
+    section.main label[data-testid="stWidgetLabel"] p,
+    div[data-testid="stAppViewContainer"] label[data-testid="stWidgetLabel"] p,
+    div[data-testid="stAppViewContainer"] [data-testid="stCheckbox"] label p {
+        color: #0F172A !important;
+        font-weight: 600 !important;
+    }
+    button[data-baseweb="tab"] {
+        color: #475569 !important;
+        font-weight: 600 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: #0D9488 !important;
+        font-weight: 700 !important;
+    }
+
+    /* Buttons: High-contrast Primary (Teal) and Secondary (Light Card) */
+    div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%) !important;
         color: #FFFFFF !important;
         font-weight: 700 !important;
@@ -323,9 +340,23 @@ st.markdown(
         box-shadow: 0 2px 6px rgba(13, 148, 136, 0.25) !important;
         transition: all 0.2s ease-in-out !important;
     }
-    div.stButton > button:first-child:hover {
+    div.stButton > button[kind="primary"]:hover {
         transform: translateY(-1px) !important;
         box-shadow: 0 4px 12px rgba(13, 148, 136, 0.35) !important;
+    }
+    div.stButton > button[kind="secondary"] {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        font-weight: 600 !important;
+        font-size: 0.96rem !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 8px !important;
+        padding: 0.55rem 1.25rem !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+    div.stButton > button[kind="secondary"]:hover {
+        background-color: #F1F5F9 !important;
+        border-color: #94A3B8 !important;
     }
 
     /* Responsive Breakpoints: Tablet (<=768px) and Mobile (<=480px / 390px) */
@@ -758,7 +789,7 @@ elif page == "Demand Predictor":
         }
 
         st.write("")
-        predict_btn = st.button("Predict Demand", use_container_width=True)
+        predict_btn = st.button("Predict Demand", type="primary", use_container_width=True)
 
         if predict_btn:
             manual_weather_data = {
@@ -781,7 +812,7 @@ elif page == "Demand Predictor":
             st.session_state["prediction_inputs"] = current_input_signature
 
         if st.session_state.get("prediction_result") is not None:
-            if st.button("Clear Prediction", use_container_width=True, help="Clear displayed prediction and return to ready state."):
+            if st.button("Clear Prediction", type="secondary", use_container_width=True, help="Clear displayed prediction and return to ready state."):
                 st.session_state["prediction_result"] = None
                 st.session_state["prediction_inputs"] = None
                 st.rerun()
@@ -1404,12 +1435,13 @@ elif page == "Data Insights":
         st.markdown(
             f"""
             <div style="font-size:0.85rem; color:#475569; margin-top:8px;">
-                <strong>Distribution Summary:</strong> Target count is right-skewed (+1.28) with mean (189.5 bikes/hr) exceeding median (142.0 bikes/hr). The upper outlier fence ($Q3 + 1.5 \\times IQR$) is 642.5 bikes. Exactly 505 records (2.91%) exceed this fence (414 on working days, 91 on non-working days), reflecting operational rush-hour capacity surges.
-            </div>
+                <strong>Distribution Summary:</strong> Target count is right-skewed (+1.28) with mean (189.5 bikes/hr) exceeding median (142.0 bikes/hr). Exactly 505 records (2.91%) exceed the upper IQR outlier fence of 642.5 bikes (414 on working days, 91 on non-working days), reflecting operational rush-hour capacity surges.
             </div>
             """,
             unsafe_allow_html=True,
         )
+        st.latex(r"\text{Upper Outlier Fence} = Q_3 + 1.5 \times \text{IQR} = 642.5\text{ bikes}")
+        st.markdown("</div>", unsafe_allow_html=True)
 
     with tab1:
         st.markdown('<div class="velo-card"><div class="velo-card-title">Hourly Demand: Commuter Commute vs Weekend Leisure</div>', unsafe_allow_html=True)
@@ -1502,7 +1534,7 @@ elif page == "Data Insights":
             """
             <div style="font-size:0.85rem; color:#475569; margin-top:8px;">
                 <strong>Finding:</strong> Demand decreases monotonically with weather severity: Clear (204.9) → Mist (175.2) → Light Rain/Snow (111.6) → Heavy Rain (74.3).<br/>
-                <em>Note on Heavy Rain:</em> Category 4 contains only $n=3$ instances across the 2-year dataset; interpret its statistical mean with caution.
+                <em>Note on Heavy Rain:</em> Category 4 contains only <em>n</em> = 3 instances across the 2-year dataset; interpret its statistical mean with caution.
             </div>
             </div>
             """,
