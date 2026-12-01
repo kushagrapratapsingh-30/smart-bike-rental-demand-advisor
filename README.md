@@ -1,343 +1,236 @@
 # Smart Bike Rental Demand Advisor (VELO Dashboard)
 
-A production-grade, machine learning-backed decision-support system for estimating hourly bike-sharing demand in Washington, D.C. Built strictly in compliance with **Software Requirement Specification (SRS v1.5)** using Python, Scikit-Learn, and Streamlit.
+A machine learning-backed operational decision-support system for estimating hourly bike-sharing rental demand in Washington, D.C. Built strictly in compliance with **Software Requirement Specification (SRS v1.5)** using Python, Scikit-Learn, Pandas, Matplotlib, and Streamlit.
 
 ---
 
 ## 1. Project Overview & Problem Statement
 
-Urban bike-sharing systems face acute spatial and temporal demand imbalances. Commuter surges during morning and evening rush hours rapidly deplete docks in residential zones and overwhelm commercial stations, while inclement weather drastically suppresses ridership.
+Urban bike-sharing systems experience acute temporal and weather-driven demand fluctuations. Weekday morning and evening commuter rush hours rapidly deplete bike docks in residential zones and saturate commercial hubs, while inclement weather sharply curtails ridership.
 
-The **Smart Bike Rental Demand Advisor (VELO Dashboard)** addresses this challenge by providing fleet managers and operational dispatchers with accurate, real-time, hourly demand forecasts. Rather than burdening the operator with manual entry of complex meteorological variables, the application automatically retrieves live forecast weather from the **Open-Meteo API**, translates calendar dynamics, applies pre-trained machine learning models, and outputs expected demand alongside historical error bounds and full audit records.
-
----
-
-## 2. Project Objectives & Scope
-
-### In-Scope Objectives
-* **Data Sanitization & Preprocessing:** Ingestion and validation of the canonical UCI Bike Sharing hourly dataset (`dataset/hour.csv`), astronomical season derivation, and min-max normalization.
-* **Multi-Tier Model Ladder (L0–L5):** Progressive evaluation of historical baseline heuristics and supervised learning models on an identical chronological 80/20 train/test split.
-* **Automated Weather Integration:** Real-time retrieval of Washington, D.C. hourly weather conditions via the Open-Meteo Forecast REST API with a strict 2.0s network timeout.
-* **Labelled Manual Weather Override:** Deterministic operational fallback enabling manual condition entry when external APIs are unreachable or for past dates.
-* **Auditability & Execution Logging:** Structured, thread-safe append-only execution logging conforming to SRS v1.5 Table 9.4 with distinct RFC 4122 UUID v4 identifiers and recursive secret redaction.
-* **Interactive VELO Dashboard:** Five-page responsive Streamlit application featuring live predictions, stale-state warnings, baseline performance comparisons, and exploratory data analytics.
-
-### Out-of-Scope & Operational Disclaimers (SRS Section 1.2 & 11)
-* **Present-Day Accuracy:** The model is trained on historical records from 2011–2012; present-day operational accuracy is not independently verified.
-* **Station-Level Inventory:** The system estimates aggregate city-wide hourly demand; it does not provide GPS-level tracking, dock availability, or bike redistribution routing.
-* **Commercial Operations:** Booking, payments, user account management, and bike hardware telemetry are out of scope.
-* **Online Retraining:** Automatic model retraining on live streaming feeds is excluded.
+The **Smart Bike Rental Demand Advisor (VELO Dashboard)** supports municipal fleet planners and dispatchers by forecasting hourly city-wide bicycle rental demand (`cnt`). For a chosen date, hour, and model tier, the system derives calendar dynamics automatically, fetches real-time hourly weather forecasts from the **Open-Meteo API** (or accepts validated manual weather inputs), runs deterministic inference across a 6-tier model ladder (L0–L5), displays historical held-out Mean Absolute Error (MAE) metrics alongside transparent operational disclaimers, and records structured audit logs.
 
 ---
 
-## 3. Dataset Source & Attribution
+## 2. Project Objectives & Approved Scope
 
-* **Source:** UCI Machine Learning Repository — [Bike Sharing Dataset (Dataset 275)](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset).
-* **Reference:** Fanaee-T, H., & Gama, J. (2013). Event labeling combining ensemble detectors and background knowledge. *Progress in Artificial Intelligence*, Springer.
-* **Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0). Attribution retained.
-* **Geographic Coverage:** Capital Bikeshare system, Washington, D.C. (Coordinates: $38.8951^\circ\text{N}, 77.0364^\circ\text{W}$, Timezone: `America/New_York`).
-* **Temporal Coverage:** January 1, 2011 00:00 to December 31, 2012 23:00 (two full calendar years).
+### Objectives
+- **Data Integrity & Sanitization:** Ingest and validate the canonical UCI Bike Sharing hourly dataset (`dataset/hour.csv`), verify zero missing values and zero duplicates, enforce Sum Constraint C-2 (`casual + registered == cnt`), and derive astronomical seasons cleanly.
+- **Chronological Evaluation & Multi-Tier Ladder (L0–L5):** Benchmark naive historical baselines (L0–L3), Multiple Linear Regression (L4), and Random Forest Regression (L5) on an identical 80/20 chronological split without target leakage.
+- **Live Weather Integration & Resilient Fallbacks:** Retrieve Washington, D.C. weather forecasts via Open-Meteo with a strict 2.0-second socket timeout and WMO-to-UCI code mapping, plus labelled manual weather override and deterministic fallback cascades.
+- **Observable Execution Logging:** Persist every prediction, validation halt, and API fallback in thread-safe append-only JSONL logs conforming to SRS Table 9.4 with RFC 4122 UUID v4 correlation and recursive credential redaction.
+- **Interactive 5-Page Dashboard:** Deliver Overview, Demand Predictor, Model Performance, Data Insights, and About Project views with stale-parameter protection and clear disclaimers.
 
----
-
-## 4. Dataset Integrity & Schema (`dataset/hour.csv`)
-
-The raw dataset file is preserved immutably at [`dataset/hour.csv`](dataset/hour.csv):
-
-| Metric / Check | Specification | Verified Value |
-| :--- | :--- | :--- |
-| **Record Count** | 17,379 hourly records | **17,379 rows** (UCI web listing shows 17,389; verified at load time) |
-| **Attribute Count** | 17 raw columns | **17 columns** |
-| **Missing Values** | 0 nulls across all cells | **0 missing / 0 nulls** |
-| **Duplicates** | 0 duplicate instances | **0 duplicate rows** |
-| **Unit of Observation** | One calendar hour of bike-sharing activity | Verified |
-| **Target Variable (`cnt`)** | Total hourly rentals (integer $\ge 0$) | Mean: 189.46, Median: 142.0, Range: [1, 977] |
-| **Sum Constraint (C-2)** | $casual + registered == cnt$ | **100.0% adherence (17,379 / 17,379 rows)** |
-| **Target Leakage Guard** | Prohibit components from feature vector | `casual` and `registered` strictly excluded |
-| **Index Exclusion** | Exclude row index | `instant` strictly excluded |
-| **Temporal Leakage Guard** | Exclude dataset year (Design Decision D6) | `yr` strictly excluded to ensure validity for future years |
+### Approved Scope Boundaries (SRS v1.5)
+- **Aggregate Demand Only:** Forecasts city-wide hourly rentals; station-level dock counts, GPS tracking, and vehicle routing are out of scope.
+- **Historical Training Horizon:** Models are trained and evaluated on historical 2011–2012 records; current-day live operational accuracy is not independently verified.
+- **Non-Commercial Prototype:** User authentication, bike booking, payment gateways, and automated live retraining are excluded.
 
 ---
 
-## 5. Data Preprocessing & Feature Engineering
+## 3. Main Features
 
-### Astronomical Season Mapping (SRS Section 4.4 & Appendix A)
-While the UCI text documentation lists generic season labels, the actual calendar records in `hour.csv` transition around astronomical solstices and equinoxes. The project adheres to SRS v1.5 specification:
-* **Code `1` (Winter):** Jan 1 – Mar 20, and Dec 21 – Dec 31 (Winter Solstice: Dec 21)
-* **Code `2` (Spring):** Mar 21 – Jun 20 (Spring Equinox: Mar 21)
-* **Code `3` (Summer):** Jun 21 – Sep 22 (Summer Solstice: Jun 21)
-* **Code `4` (Fall):** Sep 23 – Dec 20 (Autumnal Equinox: Sep 23)
-
-### Weather Feature Normalization (SRS Appendix B)
-API and manual weather parameters are normalized to $[0.0, 1.0]$ using documented UCI bounds:
-$$\text{temp}_{\text{norm}} = \frac{T - (-8)}{39 - (-8)} = \frac{T + 8}{47}$$
-$$\text{atemp}_{\text{norm}} = \frac{AT - (-16)}{50 - (-16)} = \frac{AT + 16}{66}$$
-$$\text{hum}_{\text{norm}} = \frac{\text{humidity}\%}{100.0}$$
-$$\text{windspeed}_{\text{norm}} = \frac{\text{wind\_kmh}}{67.0}$$
-*All normalized values are clipped strictly to $[0.0, 1.0]$ to prevent out-of-range feature values.*
-
-### Active Predictor Vector (11 Features)
-The inference matrix strictly uses 11 verified predictors:
-`['season', 'mnth', 'hr', 'holiday', 'weekday', 'workingday', 'weathersit', 'temp', 'atemp', 'hum', 'windspeed']`.
+1. **Five-Page Streamlit UI (`app.py`):**
+   - **Overview:** Dataset KPIs, historical average hourly curve, key empirical insights, and collapsible Sprint 5 demonstration guide.
+   - **Demand Predictor:** Interactive date/hour picker, automatic calendar feature derivation, Open-Meteo live fetch or manual weather override, tier selection (L0–L5), guarded execution (`Predict Demand`), `Clear Prediction` reset, stale-parameter detection (`Prior Run` badge), and Request ID tracking.
+   - **Model Performance:** 4 evaluation KPI cards (MAE, RMSE, $R^2$, MAPE), 6-tier comparison table, Actual vs Predicted scatter plot, L5 MDI Feature Importance bar chart, Residual Distribution histogram, Residuals vs Predicted plot, Peak-Hour operational breakdown table, and Release Gate checklist.
+   - **Data Insights:** 6-tab Exploratory Data Analysis workspace covering Target Distribution, Hourly Commute curves, Seasonal patterns, Weather severity impact, Working Day split, and Pearson correlations.
+   - **About Project:** Academic context, schema integrity (`C-2`, `D6`), methodology, technology stack, LaTeX MAE definition, and formal SRS v1.5 disclaimers.
+2. **Fail-Safe Input & Domain Validation (`ERR_VAL_01`, `ERR_VAL_02`):** Halts malformed or out-of-range inputs prior to model execution.
+3. **Graceful Degradation Hierarchy:** Deterministic multi-tier fallbacks (`L3 -> L2 -> L1 -> L0` for unseen categorical combinations; `L5 -> L4 -> L0` on missing ML artifacts; explicit `ERR_SYS_01` when all recovery paths fail).
 
 ---
 
-## 6. Exploratory Data Analysis (EDA) Insights
+## 4. System Architecture & Technology Stack
 
-Implemented in [`src/eda.py`](src/eda.py) with visual charts in [`reports/figures/`](reports/figures/):
-1. **Target Distribution:** Positively skewed (+1.28). Mean (189.46) exceeds median (142.0) due to rush-hour commuting spikes. 505 records (2.91%) exceed the upper IQR fence (642.5), 82.0% of which occur during working day peak commute hours.
-2. **Hourly Commute Patterns:** Working days exhibit prominent bimodal commuter peaks at **8:00 AM** (mean 477.0 bikes) and **5:00 PM** (mean 525.3 bikes). Non-working days exhibit a broad midday leisure plateau peaking at **1:00 PM** (mean 372.7 bikes).
-3. **Seasonal Demand:** Summer records peak average demand (236.0 bikes/hour), followed by Spring (208.3) and Fall (198.9). Winter records the lowest demand (111.1 bikes/hour).
-4. **Weather Impact:** Demand decreases monotonically with weather severity: Clear (204.9 bikes) $\to$ Mist/Cloudy (175.2) $\to$ Light Rain/Snow (111.6) $\to$ Heavy Rain (74.3).
-5. **Feature Correlation:** Temperature ($r = +0.405$) and hour ($r = +0.394$) have the highest positive correlations with demand; humidity ($r = -0.323$) and weather severity ($r = -0.142$) correlate negatively.
-
----
-
-## 7. Machine Learning Workflow & Chronological Split
-
-Per SRS v1.5 Section 3.2 and 5.7:
-* **Chronological Split:** The 17,379 records are split chronologically without random shuffling (`shuffle=False`):
-  * **Training Set (80%):** Earlier 13,903 records (Jan 1, 2011 00:00 $\to$ Aug 7, 2012 05:00).
-  * **Held-Out Test Set (20%):** Latest 3,476 records (Aug 7, 2012 06:00 $\to$ Dec 31, 2012 23:00).
-* **Zero Leakage:** All baseline group means, normalizers, and regression models are fitted exclusively on training data.
-* **Model Artifact Contract (`models/model_bundle.joblib`):** Persisted deployment bundle encapsulates the trained models, L0 training mean, L1–L3 group dictionaries, training/test date boundaries, dependency versions, and held-out test scores.
-
----
-
-## 8. Multi-Tier Model Hierarchy (L0–L5)
-
-[src/models.py](src/models.py) implements the multi-tier evaluation ladder across six operational tiers:
-
-### Audited Benchmark & Model Metrics
-Verified against baseline and model evaluations:
-* **Level 0 (L0) Global Mean:** Mean $\mu = 189.46$ bikes/hour; Benchmark $\text{MAE} = 142.41$
-* **Level 1 (L1) Hour Mean Baseline:** Benchmark $\text{MAE} = 88.58$
-* **Level 2 (L2) Hour + Working Day:** Benchmark $\text{MAE} = 76.54$
-* **Level 3 (L3) Hour + Working Day + Season:** Benchmark $\text{MAE} = 69.31$
-* **Level 4 (L4) Multiple Linear Regression:** Benchmark $\text{MAE} = 105.47$; $R^2 = 0.390$
-* **Level 5 (L5) Random Forest Regressor:** Benchmark $\text{MAE} = 42.18$; $R^2 = 0.887$
-
-### Held-Out Chronological Test Set Evaluation (Artifact Bundle)
-Evaluated on the held-out 20% chronological test split (3,476 rows, late 2012):
-
-| Tier | Model / Approach | Description | ML Trained | Held-Out Test MAE | Improvement vs L1 |
-| :---: | :--- | :--- | :---: | :---: | :---: |
-| **L0** | Overall Mean Baseline | Historical training mean ($\mu \approx 174.64 \to 175$) | No | **174.98** | -53.86% |
-| **L1** | Hour Mean Baseline | Group mean by hour of day ($hr \in [0, 23]$) | No | **113.73** | 0.00% (Reference) |
-| **L2** | Hour + Working Day | Group mean by ($hr, workingday$) | No | **101.55** | +10.71% |
-| **L3** | Hour + Working Day + Season | Group mean by ($hr, workingday, season$) | No | **95.48** | +16.05% |
-| **L4** | Multiple Linear Regression | Parametric regression on 11 features | Yes | **134.70** | -18.44% |
-| **L5** | Random Forest Regressor | Non-linear ensemble (100 trees, seed 42) | Yes | **85.19** | **+25.09%** |
-
-### Output Clipping & Degradation Fallbacks
-* **Non-Negative Constraint:** All predictions are clipped via $\max(0, \hat{y})$ per SRS Section 5.1.
-* **Cascading Fallbacks:** If L5 is unavailable on host, the system cascades to L4 (`model_fallback_l4`). If model artifacts are missing or corrupt, it safely degrades to the dynamic L0 mean with warning `WARN_SYS_01`. Total failure halts execution with `ERR_SYS_01` without fabricating numbers.
-
----
-
-## 9. Prediction Workflow Service Architecture
-
-The prediction workflow is orchestrated in [`src/prediction_service.py`](src/prediction_service.py):
-
-```mermaid
-flowchart TD
-    UI["User Input (Date, Hour, Level, Weather)"] --> Val["Validation Layer\n(ERR_VAL_01, ERR_VAL_02)"]
-    Val --> Cal["Calendar Feature Builder\n(derive_calendar_features)"]
-    Cal --> WBranch{"Manual Weather\nOverride?"}
-    WBranch -- Yes --> ManW["Labelled Manual Weather\n(Manual Input Fallback)"]
-    WBranch -- No --> CheckDate{"Past Date or\nHorizon > 7d?"}
-    CheckDate -- Past Date --> PastErr["historical_weather_unavailable\n(Prompt Manual/L0)"]
-    CheckDate -- > 7 Days --> HorizErr["unsupported_time (WARN_API_02)\n(Prompt Manual/L0)"]
-    CheckDate -- Valid Window --> API["Open-Meteo REST API\n(2.0s timeout, WMO mapping)"]
-    API -- Success --> FeatRow["Assemble Feature Vector\n(11 Predictors)"]
-    ManW --> FeatRow
-    FeatRow --> MM["ModelManager Inference\n(L0–L5 with Cascading Fallback)"]
-    MM --> Clip["Non-Negative Output Clipping\n(max(0, pred_cnt))"]
-    Clip --> Log["Structured Execution Logger\n(Table 9.4 JSONL, UUID v4)"]
-    Log --> Res["UI Result Hero Card\n(Active Result / Stale Detection)"]
-```
-
----
-
-## 10. Weather Integration & Manual Override
-
-### Open-Meteo REST Client ([`src/weather.py`](src/weather.py))
-* **Coordinates:** $38.8951^\circ\text{N}, -77.0364^\circ\text{W}$ (Washington, D.C.).
-* **Timeout & Latency (NFR-1):** Bounded at 2.0 seconds for external Open-Meteo socket requests. Local model inference executes in <20ms; formal multi-sample 95th-percentile live API latency benchmarking remains outstanding.
-* **WMO Weather Code Mapping:** Maps Open-Meteo WMO weather codes (0–99) to UCI 4-class scale. Unknown WMO codes trigger `WARN_MAP_01` and reject silent coercion.
-* **Past Date Policy:** Past dates reject live forecast retrieval (`historical_weather_unavailable`) to prevent substituting current weather for historical conditions (Constraint C-6).
-
-### Manual Weather Override
-Allows operators to specify local weather manually (Temperature in $^\circ\text{C}$, Humidity in $\%$, Wind Speed in $\text{km/h}$, Weather Condition). Outputs are labelled `Manual Input (Labelled Fallback)` with status `manual_override`.
-
----
-
-## 11. Prediction Lifecycle & State Machine
-
-Implemented in [`app.py`](app.py):
-1. **Initial Page Load:** Renders "Ready to Advise Demand" card with blue "Awaiting Submission" pill. Zero predictions run; zero execution logs written.
-2. **Predict Demand Submission:** Runs only when user clicks **Predict Demand**. Renders hero prediction card with green **Active Result** badge, predicted count, model name, historical test MAE, and RFC 4122 UUID v4 Request ID.
-3. **Stale Parameter Detection:** Compares current input state against session snapshot. If parameters are modified after a run, the hero badge transitions to amber **⚠️ Prior Run** and displays a warning banner: *"Parameters Modified Since Run"*.
-4. **Clear Prediction Reset:** Clicking **Clear Prediction** clears session state and restores the initial ready card.
-5. **Passive Navigation:** Navigating between sidebar tabs triggers zero redundant predictions or log writes.
-
----
-
-## 12. Structured Execution Logger (SRS Table 9.4)
-
-Implemented in [`src/logger.py`](src/logger.py) with persistent storage at `logs/execution_log.jsonl`:
-* **Exact 12-Field Schema:** `log_id`, `request_id`, `timestamp`, `requested_datetime`, `status`, `error_code`, `weather_source`, `api_status`, `input_vector`, `predicted_cnt`, `model_level`, `model_version`.
-* **UUID Separation:** `log_id` is a freshly generated RFC 4122 UUID v4 for every write; `request_id` tracks individual user submissions.
-* **Concurrency Safety:** Thread-safe append-only file operations protected by `threading.Lock()`.
-* **Self-Healing Log Reader:** `get_recent_logs()` gracefully parses intact records while skipping corrupted, empty, or partial lines.
-* **Credential Redaction:** Recursive sanitization at write time and read time masks any key containing `key`, `token`, `secret`, `password`, `auth`, `credential`, or `bearer` with `[REDACTED]`.
-
----
-
-## 13. Application Architecture & Module Responsibilities
-
+### Module Responsibilities
 ```
 Smart_Bike_Rental_Demand_Advisor/
 │
-├── app.py                     # Streamlit multi-page UI (VELO Design Language)
-├── requirements.txt           # Python dependencies
-├── .gitignore                 # Excludes dataset, models, .venv, and logs/
-├── README.md                  # Comprehensive project documentation
-├── SPRINT1_CLOSURE.md         # Sprint 1 verification and audit report
-├── SPRINT2_CLOSURE.md         # Sprint 2 verification and audit report
-├── SPRINT3_CLOSURE.md         # Sprint 3 verification and audit report
-│
+├── app.py                        # Multi-page Streamlit UI (VELO Dashboard)
+├── requirements.txt              # Runtime Python dependencies
+├── .gitignore                    # Excludes dataset, models, logs/, .venv/
+├── README.md                     # Project documentation and setup guide
 ├── dataset/
-│   └── hour.csv               # Immutable UCI Bike Sharing Dataset (17,379 rows)
-│
+│   └── hour.csv                  # UCI Bike Sharing hourly dataset (17,379 rows)
 ├── models/
-│   └── model_bundle.joblib    # Serialized model artifact & metadata contract
-│
-├── logs/                      # Runtime execution logs (ignored by Git)
-│   └── execution_log.jsonl    # Append-only Table 9.4 execution log
-│
+│   └── model_bundle.joblib       # Trained model bundle & holdout metrics (auto-generated if absent)
+├── logs/                         # Auto-created at runtime by ExecutionLogger
+│   └── execution_log.jsonl       # Thread-safe append-only SRS Table 9.4 audit log
+├── reports/
+│   ├── figures/                  # EDA & evaluation Matplotlib plots (01–10 .png)
+│   ├── SPRINT4_TRACEABILITY.md   # Requirements-to-tests traceability matrix
+│   ├── SPRINT5_DEMO_GUIDE.md     # 5–10 minute faculty demonstration script
+│   ├── FINAL_PROJECT_REPORT.md   # Comprehensive academic project report
+│   └── FINAL_VIVA_PREPARATION.md # Technical & examiner viva Q&A guide
 ├── src/
-│   ├── __init__.py            # Module exports
-│   ├── baseline.py            # Baseline calculation helpers
-│   ├── calendar_utils.py      # Solar-cycle season and calendar derivation
-│   ├── data_cleaning.py       # Dataset loader, null checks, schema validation
-│   ├── eda.py                 # Statistical analysis, correlations, commute peaks
-│   ├── logger.py              # Structured ExecutionLogger (Table 9.4, UUID v4)
-│   ├── models.py              # ModelManager, L0–L5 ladder, bundle persistence
-│   ├── prediction_service.py  # End-to-end prediction workflow orchestrator
-│   ├── validation.py          # Input boundary checks (ERR_VAL_01, ERR_VAL_02)
-│   ├── visualization.py       # Matplotlib plotting routines
-│   └── weather.py             # Open-Meteo REST client, WMO mapping, normalization
-│
-├── tests/
-│   ├── test_sprint1.py        # Sprint 1 tests (33 tests)
-│   ├── test_sprint2.py        # Sprint 2 tests (45 tests)
-│   └── test_sprint3.py        # Sprint 3 tests: Logger, Workflow, UI, Regression (76 tests)
-│
-└── reports/
-    └── figures/               # Generated exploratory analysis figures
+│   ├── __init__.py
+│   ├── baseline.py               # L0 baseline helpers
+│   ├── calendar_utils.py         # Astronomical season & working-day feature derivation
+│   ├── data_cleaning.py          # Ingestion, null/duplicate checks, schema validation
+│   ├── eda.py                    # Statistical & exploratory aggregations
+│   ├── evaluation.py             # MAE/RMSE/R²/MAPE, residuals, MDI importance, diagnostic plots
+│   ├── logger.py                 # Table 9.4 JSONL ExecutionLogger & secret redaction
+│   ├── models.py                 # ModelManager, chronological 80/20 split, L0–L5 inference
+│   ├── prediction_service.py     # End-to-end workflow orchestrator
+│   ├── validation.py             # Domain bounds validation (ERR_VAL_01, ERR_VAL_02)
+│   ├── visualization.py          # EDA Matplotlib plotting utilities
+│   └── weather.py                # Open-Meteo REST client, WMO mapping, Min-Max normalization
+└── tests/
+    ├── test_sprint1.py           # 33 tests (data cleaning, validation, L0, EDA)
+    ├── test_sprint2.py           # 45 tests (ModelManager, L0–L5, fallbacks, bundle)
+    ├── test_sprint3.py           # 76 tests (logger, workflow, UI lifecycle, regression)
+    ├── test_sprint4.py           # 25 tests (calendar utilities & astronomical seasons)
+    └── test_sprint4_phase3_phase4.py  # 25 tests (evaluation metrics, AC-1..12, TC-01..13, NFRs)
 ```
+
+### Technology Stack
+| Layer | Technology | Role |
+|---|---|---|
+| **Language** | Python 3.10–3.14 (verified on 3.14.2) | Core application runtime |
+| **Web Interface** | Streamlit (`>=1.30.0`) | Interactive 5-page dashboard & session state |
+| **Machine Learning** | Scikit-Learn (`>=1.3.0`), Joblib (`>=1.3.0`) | Linear Regression (L4), Random Forest (L5), artifact persistence |
+| **Data & Statistics** | Pandas (`>=2.0.0`), NumPy (`>=1.24.0`), SciPy (`>=1.10.0`) | Dataframes, array computation, D'Agostino $K^2$ normality test |
+| **Visualization** | Matplotlib (`>=3.7.0`, `Agg` backend) | Interactive & saved diagnostic figures |
+| **External Weather** | Open-Meteo REST API (`urllib.request`) | Live Washington, D.C. hourly weather forecasts |
 
 ---
 
-## 14. Streamlit Dashboard Usage
+## 5. Dataset Description, Preprocessing & Feature Engineering
 
-Launch the dashboard:
-```powershell
-streamlit run app.py
-```
+### Dataset Source (`dataset/hour.csv`)
+- **Dataset:** UCI Machine Learning Repository — [Bike Sharing Dataset (#275)](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset) (Fanaee-T & Gama, 2013; CC BY 4.0).
+- **Coverage:** Capital Bikeshare system, Washington, D.C. ($38.8951^\circ\text{N}, -77.0364^\circ\text{W}$), January 1, 2011 to December 31, 2012.
+- **Dimensions:** **17,379 rows** $\times$ **17 columns**, 0 missing values, 0 duplicates.
+- **Target Variable (`cnt`):** Total hourly rentals ($\min = 1$, $\max = 977$, $\text{mean} = 189.46$, $\text{median} = 142.0$, $\text{std} = 181.39$, skewness $= +1.28$).
 
-### Dashboard Pages
-1. **Overview:** System summary, key performance indicators (KPIs), operational problem statement, and methodology introduction.
-2. **Demand Predictor:** Operational prediction cockpit. Select operational date, hour, weather mode, and evaluation tier. View active demand estimate, historical MAE, weather telemetry, and audit Request ID.
-3. **Model Performance:** Comparative evaluation of all six tiers (L0–L5) on the 3,476 held-out test rows, MAE comparison charts, and improvement percentages.
-4. **Data Insights:** Deep-dive exploratory charts showing hourly commute spikes, seasonal trends, weather severity impacts, and Pearson correlation heatmaps.
-5. **About Project:** Academic metadata, GLA University credits, supervisor review, system architecture, and operational disclaimers.
-
----
-
-## 15. Testing Strategy & Verification Evidence
-
-Run the complete automated discovery suite:
-```powershell
-python -m unittest discover -s tests -v
-```
-
-### Verified Test Results (154 / 154 Passing)
-* **`tests/test_sprint1.py` (33 tests):** Data cleaning, UCI schema validation, statistical distributions, season boundaries, and L0 baseline invariance.
-* **`tests/test_sprint2.py` (45 tests):** Multi-tier ModelManager, cascading fallbacks (L5 $\to$ L4 $\to$ L0), Open-Meteo error handling, artifact contract persistence, corrupt bundle degradation, and LaTeX MAE rendering.
-* **`tests/test_sprint3.py` (76 tests):**
-  * *UUID & Schema:* RFC 4122 UUID v4 validation and 12-field Table 9.4 adherence.
-  * *Security:* Recursive write-time and read-time secret redaction.
-  * *Concurrency:* Multi-threaded log writes under high contention.
-  * *Prediction Service (TC-13):* End-to-end validation, weather branching, and fallback cascades.
-  * *Streamlit UI:* Predict button guards, input snapshotting, stale warnings, and Clear button reset.
-  * *Comprehensive Regression:* Boundary hours (0 and 23), multiple date representations, sub-zero and extreme weather, and corrupt file self-healing.
-
-### Automated Headless Chrome CDP Verification
-The Streamlit frontend was validated via Google Chrome (`chrome.exe --headless=new`) using the Chrome DevTools Protocol:
-* Check 1: Initial page load renders ready card; zero logs written (PASS).
-* Check 2: Submit valid prediction request (PASS).
-* Check 3: Prediction hero card renders with active pill, count, model, MAE (PASS).
-* Check 4 & 5: UI displays valid UUID v4 Request ID matching disk log record (PASS).
-* Check 6: Modifying input triggers amber "Prior Run" badge and warning banner (PASS).
-* Check 7: Clear Prediction restores ready state and clears hero card (PASS).
-* Check 8: Passive navigation causes zero duplicate logs (PASS).
+### Preprocessing & Leakage Prevention
+1. **Target Leakage Guard (Constraint C-2):** `casual + registered == cnt` holds across 100% of rows; both component columns are strictly excluded from feature matrices.
+2. **Design Decision D6 (`yr` Exclusion):** The binary dataset year (`yr`: 0=2011, 1=2012) and row ID (`instant`) are excluded so predictions remain applicable to future years based on physical weather and calendar inputs.
+3. **Astronomical Season Mapping (`src/calendar_utils.py`):** Matches 731/731 calendar days in `hour.csv` via solstice/equinox transitions:
+   - `1` (Winter): Dec 21 – Mar 20
+   - `2` (Spring): Mar 21 – Jun 20
+   - `3` (Summer): Jun 21 – Sep 22
+   - `4` (Fall): Sep 23 – Dec 20
+4. **Min-Max Normalization & Clipping (`src/weather.py`):** Weather features are normalized to $[0.0, 1.0]$ using documented UCI bounds:
+   - $\text{temp}_{\text{norm}} = \text{clip}\!\left(\frac{T_{^\circ\text{C}} + 8}{47}, 0, 1\right)$, $\text{atemp}_{\text{norm}} = \text{clip}\!\left(\frac{AT_{^\circ\text{C}} + 16}{66}, 0, 1\right)$
+   - $\text{hum}_{\text{norm}} = \text{clip}\!\left(\frac{\text{Humidity}\%}{100}, 0, 1\right)$, $\text{windspeed}_{\text{norm}} = \text{clip}\!\left(\frac{\text{Wind}_{\text{km/h}}}{67}, 0, 1\right)$
+5. **Final 11 Predictors:** `['season', 'mnth', 'hr', 'holiday', 'weekday', 'workingday', 'weathersit', 'temp', 'atemp', 'hum', 'windspeed']`.
 
 ---
 
-## 16. Installation & Execution Guide (Windows, PowerShell, VS Code)
+## 6. Model Development, Chronological Evaluation & Authoritative Metrics
+
+### Chronological Evaluation Methodology
+Per SRS v1.5 Section 3.2 and 5.7, the dataset is partitioned chronologically without shuffling (`shuffle=False`, `split_index=13903`):
+- **Training Partition (80%):** 13,903 records (`2011-01-01 00:00` to `2012-08-07 11:00`). All baselines and regression models fit exclusively on this partition.
+- **Held-Out Test Partition (20%):** **3,476 records** (`2012-08-07 12:00` to `2012-12-31 23:00`). All six tiers are evaluated on identical test indices.
+- **Output Constraint:** Predictions are clipped via $\max(0.0, \hat{y})$.
+
+### Authoritative Held-Out Test Metrics ($N = 3,476$)
+
+| Tier | Model / Approach | Training Basis | MAE | RMSE | $R^2$ | MAPE (%) | vs L1 (%) |
+|:---:|:---|:---|---:|---:|---:|---:|---:|
+| **L0** | Global Mean Baseline | Training mean ($\mu = 174.64$) | 174.98 | 232.61 | -0.1130 | 474.40% | -53.86% |
+| **L1** | Hourly Stratified Mean | Mean grouped by `hr` | 113.73 | 167.32 | 0.4241 | 82.02% | 0.00% (Ref) |
+| **L2** | Hour + Workingday Mean | Mean grouped by (`hr`, `workingday`) | 101.55 | 144.92 | 0.5680 | 57.47% | +10.71% |
+| **L3** | Hour + Work + Season Mean | Mean grouped by (`hr`, `workingday`, `season`) | 95.48 | 138.17 | 0.6073 | 46.26% | +16.05% |
+| **L4** | Multiple Linear Regression | `LinearRegression` on 11 features | 134.70 | 200.26 | 0.1750 | 172.28% | -18.44% |
+| **L5** | Random Forest Regressor | `RandomForestRegressor` (100 trees, `random_state=42`) | **85.19** | **122.22** | **0.6927** | **38.84%** | **+25.09%** |
+
+> **Notes on Model Behavior & Discrepancies:**
+> - **Why L4 Underperforms L1:** Bike demand exhibits strong bimodal rush-hour peaks (8 AM and 5 PM) on working days; a single global linear hyperplane flattens these sharp non-linear surges, resulting in MAE 134.70 (-18.44% vs L1). Reported honestly per SRS Section 3.2.
+> - **L5 Feature Importance (MDI Variance Reduction):** Dominated by `hr` (59.32%), `atemp` (10.33%), `temp` (8.64%), `workingday` (5.85%), and `hum` (5.39%).
+> - **MAPE Handling:** Computed across all 3,476 test rows with zero-target exclusion safeguard enabled (test split minimum `cnt` = 1; 0 zero-target rows).
+> - **Historical Sprint 3 Metric Discrepancies:** Earlier exploratory Sprint 3 notes recorded different MAE values (`142.41`, `88.58`, `76.54`, `69.31`, `105.47`, `42.18`) from an unpreserved non-chronological evaluation; the chronological holdout metrics in the table above are the sole authoritative values.
+
+---
+
+## 7. Weather Integration & Application Workflow
+
+1. **Validation Layer (`src/validation.py`):** Validates `target_hour` in `0..23` (`ERR_VAL_01`), season/weather/workingday bounds (`ERR_VAL_02`), and finite manual weather ranges. Invalid inputs halt execution prior to inference.
+2. **Date & Weather Branching (`src/weather.py`, `src/prediction_service.py`):**
+   - *Manual Weather Override Enabled:* Validates user temperature, humidity, windspeed, and condition; sets `weather_source = "Manual Input (Labelled Fallback)"` without making network calls.
+   - *Past Target Date:* Returns `historical_weather_unavailable` cleanly (no current weather substitution per Constraint C-6) and prompts manual input or L0 baseline.
+   - *Future Date Beyond Open-Meteo Coverage (>7 days):* Returns `unsupported_time` (`WARN_API_02`) without fabricating a prediction.
+   - *Valid Forecast Window:* Calls `https://api.open-meteo.com/v1/forecast` ($38.8951^\circ\text{N}, -77.0364^\circ\text{W}$, timeout = `2.0s`), maps WMO weather codes (unknown codes return `0` with `WARN_MAP_01`), normalizes inputs, and handles socket timeouts/HTTP errors with `WARN_API_01` and no silent L0 substitution.
+3. **Audit Logging (`src/logger.py`):** Appends one JSON record to `logs/execution_log.jsonl` (creating `logs/` automatically) with 12 SRS Table 9.4 fields, distinct RFC 4122 UUID v4 `log_id` and `request_id`, and recursive redaction of sensitive keys.
+
+---
+
+## 8. Visualizations (`reports/figures/`)
+
+- `01`–`05`: Exploratory analysis plots generated by `src/visualization.py` (target distribution, hourly commute curves, seasonal breakdown, weather severity, feature correlations).
+- `06_actual_vs_predicted.png`: L4 vs L5 parity scatter plots against the 45° identity line.
+- `07_residual_analysis.png`: L5 residual distribution histogram and KDE (`mean = +76.97`, `std = 94.95`, reflecting 2012 ridership growth).
+- `08_residuals_vs_predicted.png`: Residual variance across predicted demand levels.
+- `09_feature_importance.png`: L5 Random Forest MDI (Variance Reduction) feature importance ranking.
+- `10_peak_hour_performance.png`: Tier MAE comparison across Morning Commute, Evening Commute, Weekend Leisure, and Off-Peak Night regimes.
+
+---
+
+## 9. Installation, Dataset Setup & Execution (Fresh Windows Setup)
 
 ### Prerequisites
-* Windows 10 / 11
-* Python 3.10 to 3.14
-* Git
+- Windows 10 / 11 (PowerShell), macOS, or Linux
+- Python 3.10 to 3.14
 
 ### Step-by-Step Setup
-
 1. **Clone the Repository:**
    ```powershell
    git clone https://github.com/kushagrapratapsingh-30/smart-bike-rental-demand-advisor.git
-   cd Smart_Bike_Rental_Demand_Advisor
+   cd smart-bike-rental-demand-advisor
    ```
-
 2. **Create and Activate a Virtual Environment:**
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
    ```
-
 3. **Install Dependencies:**
    ```powershell
    pip install --upgrade pip
    pip install -r requirements.txt
    ```
-
-4. **Run Automated Test Suite:**
-   ```powershell
-   python -m unittest discover -s tests -v
-   ```
-   *Expected output: Ran 204 tests in ~22s — OK.*
-
-5. **Launch Streamlit Application:**
+4. **Obtain & Place the Dataset (Required — Gitignored):**
+   - Download the [UCI Bike Sharing Dataset (#275)](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset).
+   - Extract `hour.csv` and place it at:
+     `dataset/hour.csv`
+   - *Model Bundle Handling:* `models/model_bundle.joblib` is also gitignored. If `models/model_bundle.joblib` is not already present, `ModelManager` automatically trains L0–L5 on the chronological 80/20 split of `dataset/hour.csv` on first launch and persists `models/model_bundle.joblib`. If ML artifacts fail to load on restricted hosts, the app gracefully degrades to baseline tiers (`WARN_SYS_01`).
+5. **Run the Application:**
    ```powershell
    streamlit run app.py
    ```
-   *The application will open automatically in your browser at `http://localhost:8501`.*
+   Open `http://localhost:8501` in your browser. Logging automatically initializes `logs/execution_log.jsonl`.
 
-6. **VS Code Recommended Configuration:**
-   * Open folder in VS Code: `code .`
-   * Select Python Interpreter: Press `Ctrl+Shift+P` $\to$ `Python: Select Interpreter` $\to$ Choose `.\.venv\Scripts\python.exe`.
-   * Run tests from the VS Code Testing side-panel or terminal.
+### Running Tests & Compilation Checks
+```powershell
+# Full automated test suite (204 tests across 5 test modules)
+python -m unittest discover -s tests -v
+
+# Project-wide Python bytecode check
+python -m compileall -q src tests app.py
+```
 
 ---
 
-## 17. Academic Traceability & Institutional Credits
+## 10. Known Limitations & Future Scope
 
-* **Institution:** GLA University, Greater Noida — Department of Computer Science & Engineering
-* **Program:** Bachelor of Technology in Computer Science & Engineering (AI / ML)
-* **Author / Student:** Kushagra Pratap Singh (Roll No. 22515500052, Section NE [L2])
-* **Academic Supervisor:** Mr. Palash Singh Raghuwanshi (GLA University, Greater Noida)
-* **Project Reviewer:** Mr. Gautam Mukherjee (GLA University, Greater Noida)
-* **Specification Version:** SRS v1.5 (October 2026)
-* **Current Status:** Sprint 4 Complete — ML Evaluation, Acceptance & NFR Traceability, Audited and Closed.
+### Limitations
+1. **Historical Data Cutoff (2011–2012):** Estimators reflect 2011–2012 Washington, D.C. ridership levels; 2012 growth causes positive test residuals (mean $+76.97$) relative to 2011–mid-2012 training data, and current-day accuracy is not verified.
+2. **City-Wide Aggregate Only:** Does not model individual dock station capacity or bike redistribution routing.
+3. **7-Day Forecast Horizon & Live API Latency Benchmark:** Open-Meteo weather integration supports forecast dates within ~7 days. While the `2.0s` timeout is enforced in code and mocked/manual benchmarks run in $<35\text{ ms}$, live end-to-end network latency benchmarking (`NFR-1`) remains unverified in offline/sandboxed test environments, and automated graphical browser verification is marked `NOT VERIFIED` in headless test environments without a GUI browser binary.
+4. **Point Predictions Only:** `Historical Test MAE` displays historical average error on held-out test data and is explicitly not a calibrated prediction interval or confidence guarantee.
+
+### Future Scope
+- Automated continuous retraining pipelines incorporating post-2012 ridership and holiday calendars.
+- Station-level spatial clustering and rebalance routing optimization.
+- Quantile Random Forests or conformal prediction for calibrated uncertainty bounds.
+
+---
+
+## 11. Academic Attribution
+- **Institution:** GLA University, Greater Noida — Department of Computer Science & Engineering
+- **Program:** B.Tech CSE (Artificial Intelligence & Machine Learning), Second-Year Project
+- **Author:** Kushagra Pratap Singh (Roll No. 22515500052, Section NE [L2])
+- **Supervisor:** Mr. Palash Singh Raghuwanshi | **Reviewer:** Mr. Gautam Mukherjee
+- **Specification Baseline:** SRS v1.5 (October 2026) — Sprint 5 Complete & Release Ready
